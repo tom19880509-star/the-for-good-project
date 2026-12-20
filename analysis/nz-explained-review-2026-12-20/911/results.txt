@@ -1,0 +1,12 @@
+PASS clean (exit 0)
+PASS email (exit 1)
+PASS phone (exit 1)
+PASS both (exit 1)
+PASS private field (exit 1)
+PASS missing record (exit 1)
+PASS credit withheld (exit 1)
+PASS private attribution (exit 1)
+PASS warning (exit 0)
+PASS unchecked (exit 1)
+PASS empty (exit 2)
+11 synthetic cases passed on Node v26.3.0

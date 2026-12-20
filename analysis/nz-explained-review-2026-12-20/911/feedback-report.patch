@@ -1,0 +1,59 @@
+--- a/scripts/check-feedback-consent.mjs
++++ b/scripts/check-feedback-consent.mjs
+@@ -102,17 +102,17 @@
+ if (orgField) {
+   if (tier === "private") {
+     failures.push(
+-      `The **Organisation** field names "${orgField}" but the consent tier is \`private\` (role + sector only). Either the reviewer consented to org-naming — set the tier accordingly — or remove the organisation.`
++      "Remove the **Organisation** entry for a private review. Describe the reviewer by role and sector only."
+     );
+   } else if (tier) {
+     const rec = registry.find((r) => r.org.toLowerCase() === orgField.toLowerCase());
+     if (!rec) {
+       failures.push(
+-        `The **Organisation** field names "${orgField}", but no \`partners/\` record carries that org name. Record the relationship (and its consent) first via the \`manage-partner\` skill — consent must live in the durable registry, not an inbox.`
++        "No partner record matches the **Organisation** entry. Record the relationship and consent before naming the organisation."
+       );
+     } else if (tier === "public" && rec.consent !== "public") {
+       failures.push(
+-        `The tier is \`public\` but ${rec.file} records "${rec.org}" at \`${rec.consent}\`. An organisation is credited publicly only after its recorded consent says so — escalate the record first (logged, via \`manage-partner\`) or lower the tier.`
++        "The partner record does not permit public credit. Check recorded consent before filing or lower the tier."
+       );
+     }
+   }
+@@ -123,7 +123,7 @@
+   for (const r of registry) {
+     if (attributionText.toLowerCase().includes(r.org.toLowerCase())) {
+       failures.push(
+-        `The reviewer/provenance text names "${r.org}" while the tier is \`private\`. Describe the reviewer by role + sector only, or set the tier the reviewer actually consented to.`
++        "A private review names a partner in Reviewer or Provenance. Use role and sector only."
+       );
+     }
+   }
+@@ -132,7 +132,7 @@
+   for (const r of registry) {
+     if (contentText.toLowerCase().includes(r.org.toLowerCase())) {
+       warnings.push(
+-        `The feedback content mentions "${r.org}" (a \`partners/\` org) while the reviewer's tier is \`private\`. Fine if it's subject matter; a problem if it identifies the reviewer — steward to confirm.`
++        "A private review mentions a partner in the feedback. Check that this describes the subject and does not identify the reviewer."
+       );
+     }
+   }
+@@ -140,7 +140,7 @@
+ 
+ // 4. PII / secrets anywhere in the body
+ for (const f of scanText(body)) {
+-  failures.push(`Line ${f.line}: ${f.kind} — \`${f.match}\`. No personal contact detail or secret may land in the repo at any tier; sanitize and re-file (\`npm run redact-check\`).`);
++  failures.push(`Line ${f.line}: ${f.kind} detected. Remove it before filing and run \`npm run redact-check\` again.`);
+ }
+ 
+ // 5. The SOP's hard gates
+@@ -149,7 +149,7 @@
+   failures.push("The **Before you file** checklist is missing — file feedback through the issue form (`.github/ISSUE_TEMPLATE/5-feedback.yml`), which carries the SOP's hard gates.");
+ } else {
+   for (const m of gates.matchAll(/^\s*-\s*\[ \]\s*(.+)$/gm)) {
+-    failures.push(`Unticked gate: "${m[1].slice(0, 80)}…" — the SOP (docs/REVIEW-ROUND.md) requires it before filing.`);
++    failures.push("Complete each unticked item in **Before you file**. See docs/REVIEW-ROUND.md.");
+   }
+ }
+ 
