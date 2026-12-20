@@ -1,0 +1,96 @@
+Unmodified baseline, test only. Exit 28
+FAIL two formal rounds plus one marked fallback across pages (got '2', expected '3')
+FAIL capped reviewer skips another review (got 'failure,changes-requested', expected 'pending,summary')
+FAIL reap_unrouted_reworks parks at cap (got 'changes-requested', expected 'pending,summary')
+FAIL reconcile_rework parks at cap (got 'assigned,changes-requested', expected 'pending,summary')
+FAIL reconcile_framing_rework parks at cap (got 'changes-requested', expected 'pending,summary')
+FAIL reconcile_synthesis_rework parks at cap (got 'changes-requested', expected 'pending,summary')
+FAIL human-only PR skipped (got 'changes-requested', expected '')
+FAIL already parked (got 'changes-requested', expected '')
+FAIL leave a pass intact (got 'changes-requested', expected '')
+PASS dry run
+PASS below cap rework
+FAIL third formal or mixed round parks immediately (got 'failure,changes-requested', expected 'pending,summary')
+FAIL third round via comment (got 'unmarked,failure,changes-requested', expected 'marked,pending,summary')
+FAIL failed formal and fallback share one marker (got 'VERDICT: NEEDS_WORK', expected '<!-- fg-review-round:reviewer-999-123-456 -->')
+FAIL below cap comment (got 'unmarked,failure,changes-requested', expected 'marked,failure,changes-requested')
+FAIL history outage does not route (got 'changes-requested', expected '')
+FAIL missing history does not trigger a review or invent a cap (got 'unmarked,failure,changes-requested', expected '')
+FAIL accepted formal request plus repeated fallback and separate same-head attempt (got '1', expected '2')
+PASS legacy formal reviews alone still count
+FAIL comment fallbacks alone reach cap (got 'unmarked,failure,changes-requested', expected 'pending,summary')
+FAIL raising the cap frees a parked review (got 'unmarked,failure,changes-requested', expected 'marked,failure,changes-requested')
+FAIL forced extra verdict still stops rework (got 'unmarked,failure,changes-requested', expected 'marked,pending,summary')
+FAIL cap summary contains latest fallback (got '', expected '1')
+FAIL both posting channels failed (got 'failure,changes-requested', expected '')
+FAIL do-not-automate issue stays untouched (got 'assigned,changes-requested', expected '')
+FAIL a fallback reaches rework once, with unrelated comments excluded (got '2026-07-07T17:00:00Z', expected '--- Review by @reviewer ---
+<!-- fg-review-round:reviewer-42-1-0 -->
+VERDICT: NEEDS_WORK')
+PASS server accepted a timed-out formal review, omit its fallback
+FAIL below cap human-only also stays untouched (got 'assigned,changes-requested', expected '')
+FAIL below cap no requeue during a pending check (got 'assigned,changes-requested', expected '')
+FAIL 10th round with default budget parks (got 'unmarked,failure,changes-requested', expected 'marked,pending,summary')
+FAIL no 11th review (got 'unmarked,failure,changes-requested', expected 'pending,summary')
+FAIL next poll does not repeat the cap summary (got 'unmarked,failure,changes-requested', expected '')
+Patch applied to reference source files. Comparing each file with the tested candidate.
+Replay of patched source
+scripts/test-review-rounds.sh
+PASS two formal rounds plus one marked fallback across pages
+PASS capped reviewer skips another review
+PASS reap_unrouted_reworks parks at cap
+PASS reconcile_rework parks at cap
+PASS reconcile_framing_rework parks at cap
+PASS reconcile_synthesis_rework parks at cap
+PASS human-only PR skipped
+PASS already parked
+PASS leave a pass intact
+PASS dry run
+PASS below cap rework
+PASS third formal or mixed round parks immediately
+PASS third round via comment
+PASS failed formal and fallback share one marker
+PASS below cap comment
+jq: error (at <stdin>:0): incomplete review history
+PASS history outage does not route
+jq: error (at <stdin>:2): incomplete review history
+PASS missing history does not trigger a review or invent a cap
+PASS accepted formal request plus repeated fallback and separate same-head attempt
+PASS legacy formal reviews alone still count
+PASS comment fallbacks alone reach cap
+PASS raising the cap frees a parked review
+PASS forced extra verdict still stops rework
+PASS cap summary contains latest fallback
+PASS both posting channels failed
+PASS do-not-automate issue stays untouched
+PASS a fallback reaches rework once, with unrelated comments excluded
+PASS server accepted a timed-out formal review, omit its fallback
+PASS below cap human-only also stays untouched
+PASS below cap no requeue during a pending check
+PASS 10th round with default budget parks
+PASS no 11th review
+PASS next poll does not repeat the cap summary
+scripts/test-fg-common-backoff.sh
+empty_attempt_count: counts only marker-bearing comments
+  ok   no comments → 0
+  ok   comments without the marker → 0
+  ok   two markers mixed with other comments → 2
+  ok   junk / empty / wrong-shape payloads → 0 (fails safe)
+empty_attempt_verdict: release below the cap, block at/over it (cap 3)
+  ok   verdict crosses to 'block' exactly at the cap
+end-to-end progression: a chronically-failing issue parks on the 3rd empty attempt
+  ok   release, release, block — 2 re-releases then parked (matches #728/#521 pattern)
+ALL PASS
+scripts/test-frame-work.sh
+! Couldn't read stream #9's children — leaving its status for a future loop.
+frame_work tests passed
+scripts/test-fg-common-queue.sh
+fg-common queue tests passed
+scripts/test-fg-common-preflight.sh
+fg-common preflight tests passed
+Shell syntax checked.
+
+State-only readback of public threads, distinct from the synthetic tests
+PR 755  current CHANGES_REQUESTED 6  local count 6
+PR 758  current CHANGES_REQUESTED 5  local count 5
+PR 759  current CHANGES_REQUESTED 1  local count 1
