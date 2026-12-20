@@ -1,0 +1,338 @@
+diff --git a/docs/AUTOMATION.md b/docs/AUTOMATION.md
+index 7f86d4b..a1790f2
+--- a/docs/AUTOMATION.md
++++ b/docs/AUTOMATION.md
+@@ -350,8 +350,8 @@ What changes when it's on:
+   there is nothing to revert if the reviewer dies — the lease lapses and the
+   PR is claimable again. The runner reviews exactly that PR through its
+   normal per-PR flow (method-vs-standard kind, round cap, merge check — all
+-  unchanged) and releases `done` on any posted verdict (PASS *or* NEEDS_WORK
+-  — the review happened) or `abandoned` on failure/interrupt or a local
++  unchanged) and releases `done` on any posted verdict (PASS, NEEDS_WORK
++  or NEEDS_HUMAN) or `abandoned` on failure/interrupt or a local
+   skip; an abandoned PR cools down (default 15 min) before re-dispatch, so a
+   skip can never loop. Each identity enrolls its **own** fleet token (the
+   stored token file is keyed by host + handle), so the reviewer running
+@@ -398,6 +398,15 @@ body link (ADR-0008), so discover PRs — which deliberately have no closing ref
+ skipped until the author pushes rework (`FORCE=1` to re-review anyway); once
+ new commits land, the next reviewer loop picks it up again.
+ 
++On **NEEDS_HUMAN** a sound governance change needs a maintainer's decision.
++The reviewer posts a PR comment with a first-line marker for this head SHA.
++The linked issue keeps its status. Where allowed, the claim check stays
++`pending` with description "Awaiting human maintainer". Both review and merge
++runners defer that revision on the comment alone, even under `FORCE=1`.
++A maintainer can decide it manually or remove the marker after a decision.
++A new SHA is eligible for review under the usual guards. See
++[ADR-0026](adr/0026-human-review-handoff.md).
++
+ If the review agent **crashes before writing a review**, that's a reviewer
+ tooling failure, not a PR verdict: the merge check is left unset (merge is
+ still blocked — the check never went green) so a later loop simply retries,
+@@ -544,8 +553,9 @@ The flow:
+ 
+ 1. **Anyone** (any GitHub identity that isn't the author) runs `review_work.sh`
+    on a PR → it submits a formal **APPROVED / CHANGES_REQUESTED** review with their
+-   own tokens. A read-only forker's review is *recorded* even though it doesn't
+-   count toward GitHub's native gate.
++   own tokens, or a comment for NEEDS_HUMAN. The current runner must first
++   confirm its claim with a status write. A review submitted separately by
++   a read-only forker is recorded even if it cannot satisfy GitHub's native gate.
+ 2. A **maintainer runs `merge_ready.sh`** — it scans open PRs and merges the ones
+    that have enough *qualifying* reviews. No per-PR babysitting; it just merges the
+    ready ones and reports the rest.
+diff --git a/docs/adr/0026-human-review-handoff.md b/docs/adr/0026-human-review-handoff.md
+new file mode 100644
+index 0000000..3da011c
+--- /dev/null
++++ b/docs/adr/0026-human-review-handoff.md
+@@ -0,0 +1,29 @@
++# ADR-0026: Hand sound governance changes to a human on the reviewed revision
++
++- **Status:** proposed
++- **Date:** 2026-12-20
++- **Deciders:** human maintainer, pending ratification
++- **Discussion:** [#198](https://github.com/thecolab-ai/the-for-good-project/issues/198) and [#219](https://github.com/thecolab-ai/the-for-good-project/pull/219)
++
++## Context
++
++[ADR-0008](0008-rework-handoff-and-runner-interrupts.md) routes defects to
++the author. An author cannot supply maintainer ratification. A status-only
++hand-off can disappear when a write fails. Claims and the [round cap](0013-pipeline-guardrails.md)
++already use pending statuses.
++
++## Decision
++
++For a sound change requiring ratification, post NEEDS_HUMAN as a PR comment.
++Keep the review check unresolved and the linked issue unchanged. If permitted,
++describe the pending check as awaiting a human. Before reviewing or merging,
++honour an exact first-line `<!-- fg-needs-human:HEAD_SHA -->` comment from a
++non-author on that PR, replacing HEAD_SHA with the full reviewed commit ID.
++Defer on a failed lookup. A failed comment leaves the lease incomplete.
++
++## Consequences
++
++A maintainer can act directly or remove the marker after deciding. A new
++revision is assessed independently. A marker can only pause automation.
++Any non-author commenter could cause that pause. Revisit the convention if
++false hand-offs occur or reading all comment pages becomes expensive.
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 7197159..9e4affa
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -62,5 +62,6 @@ routine fixes, copy changes, or web styling.
+ | [0023](0023-self-report-is-a-claim.md) | A party's statement about itself is a claim, not confirmation (method check 3) | Proposed |
+ | [0024](0024-stream-level-priority.md) | Priority is a stream-level decision inherited by children | Proposed |
+ | [0025](0025-claim-fail-backoff.md) | An issue that keeps failing to produce a PR is parked status: blocked, not re-released forever | Proposed |
++| [0026](0026-human-review-handoff.md) | Hand sound governance changes to a human on the reviewed revision | Proposed |
+ 
+ Start from [`TEMPLATE.md`](TEMPLATE.md).
+diff --git a/scripts/fg-common.sh b/scripts/fg-common.sh
+index fddd008..9acb8b1
+--- a/scripts/fg-common.sh
++++ b/scripts/fg-common.sh
+@@ -588,6 +588,26 @@ issue_depth() {  # $1 = issue number
+   echo "$d"
+ }
+ 
++# A non-author reviewer's NEEDS_HUMAN comment survives a denied status write.
++# Read all pages, match the first line exactly, and defer on a failed lookup.
++# A pending status alone can also mean a live claim or a round-cap hand-off.
++review_can_proceed() {  # $1 PR, $2 head SHA, $3 PR author
++  local parked
++  if ! parked="$(gh api --paginate "repos/$OWNER/$NAME/issues/$1/comments?per_page=100" |
++    jq -rs --arg marker "<!-- fg-needs-human:$2 -->" --arg author "$3" '
++      if length == 0 then error("no comment response") else
++        any(.[][]; .user.login != null and .user.login != $author and
++          ((.body // "") | split("\n")[0] | rtrimstr("\r")) == $marker)
++      end')"; then
++    warn "#$1 could not check for a human hand-off — deferring."
++    return 1
++  fi
++  if [ "$parked" != false ]; then
++    log "#$1 at $2 is awaiting human maintainer review — skipping."
++    return 1
++  fi
++}
++
+ # The feedback the author needs to act on: the latest change-requesting
+ # review bodies plus any inline file comments.
+ review_feedback() {  # $1 = pr number
+diff --git a/scripts/merge_ready.sh b/scripts/merge_ready.sh
+index 6917b25..e30671a
+--- a/scripts/merge_ready.sh
++++ b/scripts/merge_ready.sh
+@@ -80,6 +80,7 @@ evaluate_pr() {  # $1 = pr number
+   esac
+   author="$(gh pr view "$pr" --repo "$REPO" --json author --jq .author.login)"
+   sha="$(gh pr view "$pr" --repo "$REPO" --json headRefOid --jq .headRefOid)"
++  review_can_proceed "$pr" "$sha" "$author" || return 0
+   url="$(gh pr view "$pr" --repo "$REPO" --json url --jq .url)"
+   title="$(gh pr view "$pr" --repo "$REPO" --json title --jq .title)"
+   local need; need="$(required_for_pr "$pr")"
+diff --git a/scripts/review_work.sh b/scripts/review_work.sh
+index 7e4fad9..a48bb35
+--- a/scripts/review_work.sh
++++ b/scripts/review_work.sh
+@@ -16,7 +16,8 @@
+ # NEEDS_WORK it requests changes AND flips the linked issue to
+ # "status: changes-requested" so the AUTHOR's next start_work.sh loop picks the
+ # rework up. A PR already marked NEEDS_WORK at its current revision is skipped
+-# until the author pushes rework (FORCE=1 to re-review anyway).
++# until the author pushes rework (FORCE=1 to re-review anyway). NEEDS_HUMAN
++# posts a comment and leaves that revision to a maintainer, even under FORCE.
+ #
+ # FLEET-FIRST (ADR-0019): when fleet claiming is enabled (FLEET_SERVER +
+ # FLEET_TOKEN + FLEET_CLAIM=1, see scripts/fg-common.sh), each pass first asks
+@@ -85,7 +86,7 @@ HUMAN_ONLY_LABEL="review: human-only"  # PRs carrying this are reviewed by a hum
+ REVIEW_CLAIM_TTL="${REVIEW_CLAIM_TTL:-1800}"  # secs a review claim is honoured before it's treated as stale
+ MAX_REVIEW_ROUNDS="${MAX_REVIEW_ROUNDS:-10}"  # change-requesting rounds before the PR is parked for a human (#287)
+ DID_REVIEW=0   # set once review_one claims a PR and spends real work on it; skips leave it 0
+-VERDICT_POSTED=0  # set by review_one once a verdict (PASS or NEEDS_WORK) is posted — the fleet release maps it to done/abandoned
++VERDICT_POSTED=0  # set by review_one once a verdict is posted — the fleet release maps it to done/abandoned
+ FLEET_REVIEW_PR=""  # PR held under a fleet review lease; cleanup abandons it so an interrupt never strands the lease for its full TTL
+ 
+ # Release any claim we hold, then clean up the worktree. cleanup runs on ANY
+@@ -160,7 +161,7 @@ claim_pr() {  # $1 pr -> 0 if we now hold the claim, 1 if another runner holds a
+   latest_url="$(gh api "repos/$OWNER/$NAME/commits/$sha/statuses" \
+       --jq "[.[]|select(.context==\"$REVIEW_CHECK_CONTEXT\")][0].target_url // \"\"" 2>/dev/null || true)"
+   if [ "$latest_url" != "$claim_url" ]; then
+-    log "#$pr review claim lost to another runner — skipping."
++    log "#$pr review claim not confirmed — skipping. If commit status writes are denied, ask a maintainer to review."
+     # Do NOT remove the shared claim label here: it belongs to the winning
+     # runner. That runner will release it when done, or TTL will free it.
+     REVIEW_CLAIM_TOKEN=""
+@@ -300,6 +301,10 @@ failing the citation. Your review must state HOW you fetched.
+ 
+ Be fair but hard to convince — someone will make a real decision based on this.
+ 
++Use NEEDS_WORK for author-fixable defects. If the work is sound but changes
++governance, review gates or the pipeline, use NEEDS_HUMAN and explain the
++decision a maintainer must make. Otherwise use PASS.
++
+ OUTPUT (do exactly this):
+ 1. Write your full review as Markdown to the exact absolute file path shown
+    above: a short summary, then specific problems (file + line + why), then a
+@@ -307,6 +312,7 @@ OUTPUT (do exactly this):
+ 2. As the very LAST line of your response, print exactly one of:
+    VERDICT: PASS
+    VERDICT: NEEDS_WORK
++   VERDICT: NEEDS_HUMAN
+ Do not edit the PR's files, change labels (above all "review: human-only" —
+ that one is a human maintainer's alone), or merge anything.
+ EOF
+@@ -375,9 +381,9 @@ author's defect (one out-of-scope note is fine; a failed verdict for it is not).
+ GOVERNANCE GUARD: if this PR changes how the project itself works — governance,
+ an ADR's status, the pipeline/gates, CONTRIBUTING, the review/merge rules, or
+ label taxonomy — that needs a HUMAN MAINTAINER decision, not an agent approval.
+-In that case say so plainly and lean to VERDICT: NEEDS_WORK ("needs human
+-ratification"), UNLESS it is already correctly framed as a proposal awaiting
+-maintainer sign-off (then it may PASS as a proposal).
++Use NEEDS_WORK for author-fixable defects. For sound changes requiring human
++ratification, including proposals, use NEEDS_HUMAN and explain the decision
++a maintainer must make. Use PASS only when no such decision is required.
+ 
+ OUTPUT (do exactly this):
+ 1. Write your full review as Markdown to the exact absolute path above: a short
+@@ -385,6 +391,7 @@ OUTPUT (do exactly this):
+ 2. As the very LAST line of your response, print exactly one of:
+    VERDICT: PASS
+    VERDICT: NEEDS_WORK
++   VERDICT: NEEDS_HUMAN
+ Do not edit the PR's files, change labels (above all "review: human-only" —
+ that one is a human maintainer's alone), or merge anything.
+ EOF
+@@ -400,11 +407,11 @@ check_state() {  # $1 = sha  -> success|failure|pending|none
+     --jq "[.[]|select(.context==\"$REVIEW_CHECK_CONTEXT\")][0].state // \"none\"" 2>/dev/null || echo none
+ }
+ 
+-set_check() {  # $1 sha, $2 state(success|failure), $3 desc, $4 url
++set_check() {  # $1 sha, $2 state(success|failure|pending), $3 desc, $4 url
+   [ "$DRY_RUN" = 1 ] && { info "[dry-run] would set check $REVIEW_CHECK_CONTEXT=$2 on $1"; return 0; }
+   gh api -X POST "repos/$OWNER/$NAME/statuses/$1" \
+     -f state="$2" -f context="$REVIEW_CHECK_CONTEXT" -f description="$3" -f target_url="$4" >/dev/null 2>&1 \
+-    || warn "Couldn't set the merge check (needs write access). Your review is recorded — a maintainer's merge_ready.sh will validate it and merge."
++    || warn "Couldn't set the $2 merge check (needs write access)."
+ }
+ 
+ review_one() {  # $1 = PR number
+@@ -449,6 +456,8 @@ review_one() {  # $1 = PR number
+     return 1
+   fi
+ 
++  # FORCE may retry a failed review, but cannot ratify a governance change.
++  review_can_proceed "$pr" "$sha" "$author" || return 0
+   if [ "${FORCE:-0}" != 1 ]; then
+     local st; st="$(check_state "$sha")"
+     if [ "$st" = success ]; then
+@@ -476,7 +485,7 @@ review_one() {  # $1 = PR number
+   info "Review kind: ${c_bold}$kind${c_reset} $([ "$kind" = method ] && printf '(research method)' || printf '(standard maintainer review)')"
+ 
+   if [ "$DRY_RUN" = 1 ]; then
+-    info "[dry-run] would claim #$pr, checkout in a fresh worktree, run $AGENT ($kind review), post as @$ME, set check + approve/request-changes"
++    info "[dry-run] would claim #$pr, checkout in a fresh worktree, run $AGENT ($kind review), post as @$ME, approve/request-changes/hand off to a human"
+     return 0
+   fi
+ 
+@@ -489,7 +498,13 @@ review_one() {  # $1 = PR number
+   if ! git -C "$REPO_DIR" fetch origin --quiet "+pull/$pr/head:refs/fg/pr-$pr"; then
+     err "Could not fetch PR #$pr head — skipping."; release_pr "$pr"; CLAIMED_PR=""; return 1
+   fi
+-  make_worktree "refs/fg/pr-$pr"
++  if ! make_worktree "refs/fg/pr-$pr" || [ "$(git -C "$WORKTREE" rev-parse HEAD)" != "$sha" ]; then
++    warn "#$pr checkout unavailable or changed since the hand-off check — retry later."
++    release_pr "$pr"; CLAIMED_PR=""
++    remove_worktree
++    git -C "$REPO_DIR" update-ref -d "refs/fg/pr-$pr" 2>/dev/null || true
++    return 1
++  fi
+   REVIEW_FILE="$WORKTREE/.fg-review.md"
+   local fallback_review_file="$REPO_DIR/.fg-review.md"
+   rm -f "$REVIEW_FILE" "$fallback_review_file"
+@@ -553,9 +568,6 @@ review_one() {  # $1 = PR number
+     body_file="$fallback_review_file"
+   fi
+ 
+-  local verdict
+-  verdict="$( { cat "$tmp"; [ -n "$body_file" ] && cat "$body_file"; } | grep -Eo 'VERDICT:[[:space:]]*(PASS|NEEDS_WORK)' | tail -1 | grep -Eo 'PASS|NEEDS_WORK' || true)"
+-
+   if [ -z "$body_file" ]; then
+     # The REVIEWER (not the author) failed to produce a review — a TOOLING
+     # failure, not a defect in the PR. Do NOT set the merge check to `failure`:
+@@ -599,13 +611,44 @@ review_one() {  # $1 = PR number
+     return 1
+   fi
+ 
++  # Prefer the written review. Only fall back to the response if the review
++  # has no verdict. Never promote a quoted token or PASS-prefixed typo.
++  local verdict
++  verdict="$(awk '
++    function parse(line) {
++      if (line !~ /^[[:space:]]*VERDICT:[[:space:]]*(PASS|NEEDS_WORK|NEEDS_HUMAN)[[:space:]]*$/) return ""
++      sub(/^[[:space:]]*VERDICT:[[:space:]]*/, "", line)
++      sub(/[[:space:]]*$/, "", line)
++      return line
++    }
++    NR == FNR {
++      if (/^[[:space:]]*VERDICT:/) written++
++      if (NF) body = $0
++      next
++    }
++    NF { response = $0 }
++    END {
++      if (written > 1) exit
++      if (written && response ~ /^[[:space:]]*VERDICT:/ && parse(body) != parse(response)) exit
++      print parse(written ? body : response)
++    }' "$body_file" "$tmp")"
+   rm -f "$tmp"
+   local body_flag=(--body-file "$body_file")
+-  # A verdict is posted by whichever branch runs below — PASS and NEEDS_WORK
+-  # both mean the review HAPPENED, so a fleet review lease releases as "done".
+-  VERDICT_POSTED=1
+-
+-  if [ "$verdict" = PASS ]; then
++  local post_rc=0
++  if [ "$verdict" = NEEDS_HUMAN ]; then
++    # The comment is the durable hand-off, even when statuses are read-only.
++    # Record it first. A failed comment must not complete the fleet lease.
++    if { printf '<!-- fg-needs-human:%s -->\n**Awaiting human maintainer** at %s\n\n' "$sha" "$sha"; cat "$body_file"; } |
++        gh pr comment "$pr" --repo "$REPO" --body-file - >/dev/null; then
++      VERDICT_POSTED=1
++      set_check "$sha" pending "Awaiting human maintainer" "$url"
++      info "Verdict: NEEDS_HUMAN — left #$pr for a maintainer."
++    else
++      err "#$pr NEEDS_HUMAN hand-off failed — a maintainer must intervene."
++      post_rc=1
++    fi
++  elif [ "$verdict" = PASS ]; then
++    VERDICT_POSTED=1
+     ok "Verdict: PASS"
+     gh pr review "$pr" --repo "$REPO" --approve "${body_flag[@]}" >/dev/null \
+       || gh pr comment "$pr" --repo "$REPO" "${body_flag[@]}" >/dev/null || true
+@@ -659,6 +702,7 @@ review_one() {  # $1 = PR number
+       fi
+     fi
+   else
++    VERDICT_POSTED=1
+     [ -z "$verdict" ] && warn "No explicit verdict parsed — failing closed (NEEDS_WORK)."
+     warn "Verdict: NEEDS_WORK"
+     gh pr review "$pr" --repo "$REPO" --request-changes "${body_flag[@]}" >/dev/null \
+@@ -697,6 +741,7 @@ review_one() {  # $1 = PR number
+   release_pr "$pr"; CLAIMED_PR=""
+   remove_worktree
+   git -C "$REPO_DIR" update-ref -d "refs/fg/pr-$pr" 2>/dev/null || true
++  return "$post_rc"
+ }
+ 
+ main() {
+@@ -735,8 +780,8 @@ main() {
+         info "Fleet server dispatched PR #$fpr for review (lease $(printf '%s' "$fclaim" | jq -r '.leaseTtlSeconds // "?"')s) — reviewing exactly that PR."
+         DID_REVIEW=0; VERDICT_POSTED=0; FLEET_REVIEW_PR="$fpr"
+         set +e; review_one "$fpr"; frc=$?; set -e
+-        # done = a verdict was actually posted (PASS and NEEDS_WORK both mean
+-        # the review happened); anything else — reviewer failure, usage
++        # done = a verdict was actually posted, including NEEDS_HUMAN.
++        # Anything else — reviewer failure, usage
+         # limit, interrupt, or a local skip the mirror hadn't caught up
+         # with — abandons the lease so the PR returns to the review queue.
+         if [ "$VERDICT_POSTED" = 1 ]; then

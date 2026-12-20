@@ -1,0 +1,27 @@
+Base: thecolab-ai/the-for-good-project 3c659a7356c5f6bfd822dbca14dab0a81eb53bf4
+git version 2.56.0
+GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)
+jq-1.7.1-apple
+ok - git apply --check --whitespace=error, apply, full file comparison
+ docs/AUTOMATION.md                    |   18 +++++--
+ docs/adr/0026-human-review-handoff.md |   29 +++++++++++
+ docs/adr/README.md                    |    1 
+ scripts/fg-common.sh                  |   20 ++++++++
+ scripts/merge_ready.sh                |    1 
+ scripts/review_work.sh                |   85 +++++++++++++++++++++++++--------
+ 6 files changed, 130 insertions(+), 24 deletions(-)
+ok - initial status denied leaves claim unconfirmed and advises escalation
+ok - standard prompt and durable hand-off below round cap
+ok - method prompt, transcript verdict, denied final status, marker on page two, FORCE
+ok - merge_ready stops before counting existing approvals
+ok - new head is eligible
+ok - failed pagination defers both scripts
+ok - failed hand-off reports failure and releases claim
+ok - claim pending alone, PR author marker and quoted marker do not park
+ok - round cap, prior success/failure, human-only and self-review guards
+ok - changed checkout before review
+ok - no review body retains diagnostic retry
+ok - NEEDS_WORK and malformed, unknown, quoted, absent verdicts route to rework
+ok - conflicting explicit verdicts cannot approve
+ok - valid PASS retains existing review route (mock only)
+Local fixtures only. No network tests or live runner invocations.

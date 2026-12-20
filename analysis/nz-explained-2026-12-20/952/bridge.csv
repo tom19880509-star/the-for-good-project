@@ -1,0 +1,4 @@
+measure,published_july_n,published_july_nzd,proxy_july_n,proxy_july_nzd,nov_n,nov_nzd,proxy_minus_published_n,proxy_minus_published_nzd,nov_minus_proxy_n,nov_minus_proxy_nzd,nov_minus_published_n,nov_minus_published_nzd
+conservative,5568,1210961861,5474,1307610874,5629,1522261720,-94,96649013,155,214650846,61,311299859
+broad,10873,1855868384,10742,1840041747,11066,2093081600,-131,-15826637,324,253039853,193,237213216
+broad_without_signal,5305,644906523,5268,532430873,5437,570819880,-37,-112475650,169,38389007,132,-74086643

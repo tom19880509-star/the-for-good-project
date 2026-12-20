@@ -1,0 +1,4 @@
+﻿asset_id,option_id,alternative_scope,option_estimate_nzd,contingency_included_pct,historical_cap_less_reported_spend_nzd,estimate_minus_historical_balance_nzd,source_id,source_url,checked_nz
+H1,1,"Structural strengthening retaining layout, roof and seating",3090000,15,2776461,313539,pg,https://www.huttcity.govt.nz/council/our-projects/completed-projects/pito-one-projects/petone-grandstand,2026-12-20
+H1,2,Retain roof and reduce seating to 300,3160000,15,2776461,383539,pg,https://www.huttcity.govt.nz/council/our-projects/completed-projects/pito-one-projects/petone-grandstand,2026-12-20
+H1,3,"Changing rooms only with new roof, no grandstand seating",2930000,15,2776461,153539,pg,https://www.huttcity.govt.nz/council/our-projects/completed-projects/pito-one-projects/petone-grandstand,2026-12-20
